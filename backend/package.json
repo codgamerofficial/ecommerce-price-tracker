@@ -1,0 +1,51 @@
+{
+  "name": "price-tracker-backend",
+  "version": "1.0.0",
+  "description": "Backend for price tracking application",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "jest --coverage --coverageReporters=text --coverageReporters=lcov --coverageDirectory=coverage",
+    "test:unit": "jest tests/unit --coverage --coverageReporters=text --coverageReporters=lcov --coverageDirectory=coverage/unit",
+    "test:integration": "jest tests/integration --coverage --coverageReporters=text --coverageReporters=lcov --coverageDirectory=coverage/integration",
+    "test:e2e": "jest tests/e2e --coverage --coverageReporters=text --coverageReporters=lcov --coverageDirectory=coverage/e2e",
+    "test:ci": "jest --coverage --coverageReporters=text --coverageReporters=lcov --coverageReporters=json --coverageDirectory=coverage --watchAll=false"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cheerio": "^1.0.0-rc.12",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^6.10.0",
+    "express-validator": "^7.0.1",
+    "handlebars": "^4.7.8",
+    "helmet": "^7.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^7.5.0",
+    "morgan": "^1.10.0",
+    "node-cron": "^3.0.2",
+    "nodemailer": "^7.0.10",
+    "proxy-agent": "^6.3.0",
+    "puppeteer": "^21.0.0",
+    "random-useragent": "^0.5.0",
+    "redis": "^5.9.0",
+    "web-push": "^3.6.7",
+    "winston": "^3.10.0"
+  },
+  "devDependencies": {
+    "jest": "^29.6.4",
+    "mongodb-memory-server": "^9.1.1",
+    "nodemon": "^3.0.1",
+    "supertest": "^6.3.3"
+  },
+  "keywords": [
+    "price-tracking",
+    "express",
+    "mongodb"
+  ],
+  "author": "",
+  "license": "ISC"
+}

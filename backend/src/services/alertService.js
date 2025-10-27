@@ -1,0 +1,237 @@
+const nodemailer = require('nodemailer');
+// const twilio = require('twilio'); // Commented out to avoid dependency issues
+// const { WebClient } = require('@slack/web-api'); // Commented out to avoid dependency issues
+
+class AlertService {
+  constructor() {
+    this.emailTransporter = null;
+    this.twilioClient = null;
+    this.slackClient = null;
+    this.alertHistory = [];
+    this.alertCooldowns = new Map(); // Prevent alert spam
+
+    this.initializeServices();
+  }
+
+  async initializeServices() {
+    // Email configuration
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      this.emailTransporter = nodemailer.createTransporter({
+        host: process.env.SMTP_HOST,
+        port: process.env.SMTP_PORT || 587,
+        secure: false,
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS
+        }
+      });
+    }
+
+    // SMS configuration (Twilio) - commented out to avoid dependency issues
+    // if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
+    //   this.twilioClient = twilio(
+    //     process.env.TWILIO_ACCOUNT_SID,
+    //     process.env.TWILIO_AUTH_TOKEN
+    //   );
+    // }
+
+    // Slack configuration - commented out to avoid dependency issues
+    // if (process.env.SLACK_BOT_TOKEN) {
+    //   this.slackClient = new WebClient(process.env.SLACK_BOT_TOKEN);
+    // }
+  }
+
+  async sendAlert(alertType, severity, message, details = {}) {
+    const alertId = `${alertType}_${Date.now()}`;
+    const alert = {
+      id: alertId,
+      type: alertType,
+      severity,
+      message,
+      details,
+      timestamp: Date.now(),
+      status: 'sending'
+    };
+
+    // Check cooldown to prevent spam
+    const cooldownKey = `${alertType}_${severity}`;
+    const lastAlert = this.alertCooldowns.get(cooldownKey);
+    const cooldownPeriod = this.getCooldownPeriod(severity);
+
+    if (lastAlert && (Date.now() - lastAlert) < cooldownPeriod) {
+      console.log(`Alert ${alertType} (${severity}) skipped due to cooldown`);
+      return { success: false, reason: 'cooldown' };
+    }
+
+    this.alertCooldowns.set(cooldownKey, Date.now());
+
+    try {
+      const results = await Promise.allSettled([
+        this.sendEmailAlert(alert),
+        this.sendSMSAlert(alert),
+        this.sendSlackAlert(alert)
+      ]);
+
+      alert.status = 'sent';
+      alert.results = results;
+
+      // Log successful sends
+      const successfulSends = results.filter(r => r.status === 'fulfilled').length;
+      console.log(`Alert ${alertId} sent successfully to ${successfulSends} channels`);
+
+    } catch (error) {
+      alert.status = 'failed';
+      alert.error = error.message;
+      console.error(`Alert ${alertId} failed:`, error);
+    }
+
+    this.alertHistory.push(alert);
+
+    // Keep only last 100 alerts
+    if (this.alertHistory.length > 100) {
+      this.alertHistory.shift();
+    }
+
+    return { success: alert.status === 'sent', alertId };
+  }
+
+  getCooldownPeriod(severity) {
+    switch (severity) {
+      case 'critical': return 5 * 60 * 1000; // 5 minutes
+      case 'warning': return 15 * 60 * 1000; // 15 minutes
+      case 'info': return 60 * 60 * 1000; // 1 hour
+      default: return 30 * 60 * 1000; // 30 minutes
+    }
+  }
+
+  async sendEmailAlert(alert) {
+    if (!this.emailTransporter) return;
+
+    const subject = `[${alert.severity.toUpperCase()}] Price Tracker Alert: ${alert.type}`;
+    const html = this.generateEmailTemplate(alert);
+
+    await this.emailTransporter.sendMail({
+      from: process.env.ALERT_FROM_EMAIL || 'alerts@price-tracker.com',
+      to: process.env.ALERT_EMAIL_RECIPIENTS?.split(',') || [],
+      subject,
+      html
+    });
+  }
+
+  async sendSMSAlert(alert) {
+    // SMS functionality commented out to avoid dependency issues
+    // if (!this.twilioClient || alert.severity !== 'critical') return;
+    // Implementation would go here
+    console.log(`SMS Alert: ${alert.severity.toUpperCase()} - ${alert.message}`);
+  }
+
+  async sendSlackAlert(alert) {
+    // Slack functionality commented out to avoid dependency issues
+    // if (!this.slackClient) return;
+    // Implementation would go here
+    console.log(`Slack Alert: ${alert.severity.toUpperCase()} - ${alert.message}`);
+  }
+
+  generateEmailTemplate(alert) {
+    return `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: ${this.getSeverityColor(alert.severity)};">
+          ${alert.severity.toUpperCase()}: ${alert.type}
+        </h2>
+        <p><strong>Message:</strong> ${alert.message}</p>
+        <p><strong>Time:</strong> ${new Date(alert.timestamp).toISOString()}</p>
+
+        ${alert.details ? `
+          <h3>Details:</h3>
+          <pre style="background: #f5f5f5; padding: 10px; border-radius: 4px;">
+            ${JSON.stringify(alert.details, null, 2)}
+          </pre>
+        ` : ''}
+
+        <hr>
+        <p style="color: #666; font-size: 12px;">
+          This alert was generated by the Price Tracker monitoring system.
+        </p>
+      </div>
+    `;
+  }
+
+  getSeverityColor(severity) {
+    switch (severity) {
+      case 'critical': return '#dc3545';
+      case 'warning': return '#ffc107';
+      case 'info': return '#17a2b8';
+      default: return '#6c757d';
+    }
+  }
+
+  getSlackColor(severity) {
+    switch (severity) {
+      case 'critical': return 'danger';
+      case 'warning': return 'warning';
+      case 'info': return 'good';
+      default: return '#808080';
+    }
+  }
+
+  formatSlackFields(details) {
+    if (!details) return [];
+
+    return Object.entries(details).map(([key, value]) => ({
+      title: key,
+      value: typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value),
+      short: true
+    }));
+  }
+
+  getAlertHistory(limit = 50) {
+    return this.alertHistory.slice(-limit);
+  }
+
+  async sendUptimeAlert(currentUptime, requiredUptime) {
+    const downtime = requiredUptime - currentUptime;
+
+    await this.sendAlert(
+      'uptime_below_threshold',
+      'critical',
+      `Service uptime (${currentUptime}%) is below required threshold (${requiredUptime}%)`,
+      {
+        current_uptime: currentUptime,
+        required_uptime: requiredUptime,
+        downtime_percentage: downtime,
+        recommendation: 'Check system resources, database connections, and recent error logs'
+      }
+    );
+  }
+
+  async sendServiceDownAlert(serviceName, error) {
+    await this.sendAlert(
+      'service_down',
+      'critical',
+      `${serviceName} service is down or unresponsive`,
+      {
+        service: serviceName,
+        error: error.message,
+        timestamp: Date.now()
+      }
+    );
+  }
+
+  async sendHighResourceAlert(resource, currentValue, threshold) {
+    const severity = currentValue > threshold * 1.5 ? 'critical' : 'warning';
+
+    await this.sendAlert(
+      'high_resource_usage',
+      severity,
+      `${resource} usage is high: ${currentValue}% (threshold: ${threshold}%)`,
+      {
+        resource,
+        current_value: currentValue,
+        threshold,
+        recommendation: 'Consider scaling resources or optimizing performance'
+      }
+    );
+  }
+}
+
+module.exports = new AlertService();

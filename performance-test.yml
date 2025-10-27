@@ -1,0 +1,99 @@
+config:
+  target: 'http://localhost:3000'
+  phases:
+    - duration: 60
+      arrivalRate: 5
+      name: Warm up
+    - duration: 120
+      arrivalRate: 10
+      name: Load testing
+    - duration: 60
+      arrivalRate: 20
+      name: Stress testing
+    - duration: 30
+      arrivalRate: 50
+      name: Spike testing
+  defaults:
+    headers:
+      Content-Type: 'application/json'
+
+scenarios:
+  - name: 'Health check'
+    weight: 10
+    requests:
+      - method: GET
+        url: '/health'
+
+  - name: 'Get prices'
+    weight: 30
+    requests:
+      - method: GET
+        url: '/api/prices'
+        headers:
+          Authorization: 'Bearer {{token}}'
+      - method: GET
+        url: '/api/prices?limit=10&page=1'
+        headers:
+          Authorization: 'Bearer {{token}}'
+
+  - name: 'User authentication'
+    weight: 20
+    flow:
+      - post:
+          url: '/api/auth/login'
+          json:
+            email: 'test@example.com'
+            password: 'testpassword'
+          capture:
+            json: '$.token'
+            as: 'token'
+      - get:
+          url: '/api/auth/profile'
+          headers:
+            Authorization: 'Bearer {{token}}'
+
+  - name: 'Price alerts'
+    weight: 25
+    flow:
+      - post:
+          url: '/api/auth/login'
+          json:
+            email: 'test@example.com'
+            password: 'testpassword'
+          capture:
+            json: '$.token'
+            as: 'token'
+      - get:
+          url: '/api/alerts'
+          headers:
+            Authorization: 'Bearer {{token}}'
+      - post:
+          url: '/api/alerts'
+          headers:
+            Authorization: 'Bearer {{token}}'
+          json:
+            productId: 'test-product-123'
+            targetPrice: 99.99
+            condition: 'below'
+
+  - name: 'User profile'
+    weight: 15
+    flow:
+      - post:
+          url: '/api/auth/login'
+          json:
+            email: 'test@example.com'
+            password: 'testpassword'
+          capture:
+            json: '$.token'
+            as: 'token'
+      - get:
+          url: '/api/users/profile'
+          headers:
+            Authorization: 'Bearer {{token}}'
+      - put:
+          url: '/api/users/profile'
+          headers:
+            Authorization: 'Bearer {{token}}'
+          json:
+            preferences: { theme: 'dark' }
